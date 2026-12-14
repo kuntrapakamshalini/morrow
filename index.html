@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Ascii sunflowers</title>
+<meta name="description" content="A bunch of sunflowers that grows and blooms in coloured ASCII.">
+<meta name="claude:search" content="Animated ASCII art sunflower bouquet on a dark background. Stems grow, leaves unfurl and the flowers bloom. Tap to replay. A coded flower gift.">
+<style>
+:root{color-scheme:dark;--bg:#0b0910;--ink:#fbf1d3}
+html,body{height:100%}
+body{background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:pointer}
+p{position:fixed;left:max(20px,env(safe-area-inset-left,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));margin:0;max-width:14ch;color:var(--ink);font:600 clamp(18px,3.4vw,28px)/1.1 Georgia,serif;pointer-events:none}
+</style>
+<canvas id="c" role="img" aria-label="ASCII sunflower bouquet. Tap to replay."></canvas>
+<p id="msg"></p>
+<script>
+const MESSAGE = "with love🌻";   // change the words here
+document.getElementById('msg').textContent = MESSAGE;
+
+const view = document.getElementById('c'), vx = view.getContext('2d');
+const small = document.createElement('canvas');
+const g = small.getContext('2d', {willReadFrequently:true});
+const RAMP = " .:-=+*cxoaX#%&@";
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W,H,fs,cw,cols,rows,start=performance.now();
+
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2);
+  W=innerWidth; H=innerHeight;
+  view.width=W*dpr; view.height=H*dpr; vx.setTransform(dpr,0,0,dpr,0,0);
+  fs=Math.max(5,Math.min(11,Math.floor(Math.min(W/70,H/90))));
+  vx.font=`bold ${fs}px Menlo, Consolas, monospace`;
+  cw=vx.measureText('M').width||fs*.6;
+  cols=Math.ceil(W/cw); rows=Math.ceil(H/fs);
+  small.width=cols; small.height=rows;
+}
+addEventListener('resize',resize); resize();
+
+const clamp=v=>Math.max(0,Math.min(1,v));
+const ease=(t,a,d)=>{const x=clamp((t-a)/d);return x*x*(3-2*x)};
+
+// x,y are in a 1000 x 1000 design box; (0,0) is where the stems are tied
+const HEADS=[
+  {x:-25, y:-640,r:165,tilt:-.05,sq:.92,delay:1.4},
+  {x:-235,y:-490,r:135,tilt:-.45,sq:.80,delay:.6},
+  {x:220, y:-500,r:145,tilt:.40, sq:.82,delay:1.0},
+  {x:-110,y:-315,r:118,tilt:-.25,sq:.72,delay:0},
+  {x:135, y:-295,r:108,tilt:.30, sq:.70,delay:.3},
+];
+const LEAVES=[[-60,-190,-2.5,190],[60,-200,-.65,190],[-90,-290,-2.9,210],[95,-300,-.2,210],
+  [-40,-390,-2.2,200],[50,-400,-1.0,200],[-10,-260,-1.7,180],[-150,-400,-2.6,170],[160,-400,-.5,170]];
+
+function blade(x,y,ang,len,wid,fill,vein){
+  if(len<2)return;
+  g.save(); g.translate(x,y); g.rotate(ang);
+  g.fillStyle=fill; g.beginPath(); g.moveTo(0,0);
+  g.bezierCurveTo(len*.25,-wid,len*.7,-wid*.8,len,0);
+  g.bezierCurveTo(len*.7,wid*.8,len*.25,wid,0,0); g.fill();
+  if(vein){g.strokeStyle=vein;g.lineWidth=6;g.beginPath();g.moveTo(len*.08,0);g.lineTo(len*.85,0);g.stroke();}
+  g.restore();
+}
+
+function head(f,i,t,x,y){
+  const bud=ease(t,3+f.delay,2), open=ease(t,5.5+f.delay,3.5);
+  if(!bud)return;
+  const R=f.r*.9;
+  g.save(); g.translate(x,y); g.rotate(f.tilt+Math.sin(t*.8+i)*.02*open); g.scale(1,f.sq);
+  // green cup behind the flower
+  for(let k=0;k<11;k++) blade(0,0,k/11*6.283+.2,R*(.45+.3*open)*bud,R*.18,'#4f8f2e');
+  // two rings of petals
+  for(let ring=0;ring<2;ring++){
+    const n=ring?15:17;
+    for(let k=0;k<n;k++){
+      const o=ease(open,(k%5)*.05+ring*.1,.7);
+      const a=(k+ring*.5)/n*6.283+Math.sin(k*7+i)*.07;
+      const len=R*(.3+(ring?.6:.72)*o)*bud*(1+Math.sin(k*3+i)*.07);
+      blade(0,0,a,len,R*(.08+.13*o),ring?'#ffd426':'#f2a007',ring?'#f7b500':'#d97e00');
+    }
+  }
+  // seed head, packed on a golden angle spiral
+  const d=R*.46*bud*(.55+.45*open);
+  g.fillStyle='#4a2408'; g.beginPath(); g.arc(0,0,d,0,6.283); g.fill();
+  const seeds=130;
+  for(let k=0;k<seeds*open;k++){
+    const q=Math.sqrt(k/seeds)*d*.92, a=k*2.39996;
+    g.fillStyle = k>seeds*.72 ? (k%2?'#e08a1e':'#a85a12') : (k%3?'#8a4a16':'#2e1605');
+    g.beginPath(); g.arc(Math.cos(a)*q,Math.sin(a)*q,R*.038,0,6.283); g.fill();
+  }
+  g.restore();
+}
+
+function draw(now){
+  const t = still ? 30 : (now-start)/1000;
+  g.setTransform(1,0,0,1,0,0); g.fillStyle='#000'; g.fillRect(0,0,cols,rows);
+  const s=Math.min(W/880,H/1060);
+  g.setTransform(s/cw,0,0,s/fs,(W/2)/cw,(H*.5+385*s)/fs);
+  g.lineCap='round';
+
+  const grow=ease(t,0,3.5);
+  const pos=HEADS.map((f,i)=>{
+    const sway=Math.sin(t*.9+i*1.7)*7*grow;
+    return {x:f.x*grow+sway, y:f.y*grow};
+  });
+  // stems, crossing at the tie
+  HEADS.forEach((f,i)=>{
+    g.strokeStyle=i%2?'#5c9c2c':'#76b834'; g.lineWidth=21;
+    g.beginPath(); g.moveTo(-f.x*.16,160*grow);
+    g.quadraticCurveTo(0,0,0,-40*grow);
+    g.quadraticCurveTo(0,f.y*.55*grow,pos[i].x,pos[i].y); g.stroke();
+  });
+  LEAVES.forEach(([x,y,a,len],i)=>{
+    const o=ease(t,1.5+i*.2,2.2);
+    blade(x*grow,y*grow,a+Math.sin(t+i)*.04,len*o,len*.27*o,i%2?'#3f8a2c':'#58a832','#a5d957');
+  });
+  // twine
+  const tie=ease(t,3,1);
+  g.strokeStyle='#d9b27a'; g.lineWidth=17;
+  for(const dy of [0,28]){g.beginPath();g.moveTo(-48*tie,dy-8);g.lineTo(48*tie,dy+8);g.stroke();}
+  HEADS.map((f,i)=>i).sort((a,b)=>HEADS[a].y-HEADS[b].y)
+    .forEach(i=>head(HEADS[i],i,t,pos[i].x,pos[i].y));
+
+  // turn each pixel into a character
+  const px=g.getImageData(0,0,cols,rows).data;
+  vx.fillStyle='#0b0910'; vx.fillRect(0,0,W,H);
+  vx.globalCompositeOperation='lighter'; vx.globalAlpha=.22;
+  vx.drawImage(small,0,0,cols*cw,rows*fs);
+  vx.globalAlpha=1; vx.globalCompositeOperation='source-over';
+  vx.font=`bold ${fs}px Menlo, Consolas, monospace`; vx.textBaseline='top';
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const i=(r*cols+c)*4, R=px[i], G=px[i+1], B=px[i+2];
+    const m=Math.max(R,G,B);
+    if(m<28)continue;
+    const lum=(R*.35+G*.5+B*.15)/255;
+    const n=Math.min(RAMP.length-1,Math.max(1,Math.round(Math.pow(lum,.7)*(RAMP.length-1)+((r*7+c*13)%3-1))));
+    vx.fillStyle=`rgb(${Math.min(255,R*1.15)},${Math.min(255,G*1.15)},${Math.min(255,B*1.15)})`;
+    vx.fillText(RAMP[n],c*cw,r*fs);
+  }
+  if(!still)requestAnimationFrame(draw);
+}
+const replay=()=>{start=performance.now()};
+view.addEventListener('click',replay);
+addEventListener('keydown',e=>{if(e.key===' '||e.key==='r')replay()});
+if(still)addEventListener('resize',()=>requestAnimationFrame(draw));
+requestAnimationFrame(draw);
+</script>
